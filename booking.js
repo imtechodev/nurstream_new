@@ -6,6 +6,28 @@
 const BK_API_BASE  = (window.location.protocol === 'file:' ? 'http://localhost:5000' : '');
 const BK_IMG       = 'https://image.tmdb.org/t/p/';
 
+async function bkFetchJson(path) {
+  const tryUrls = [
+    BK_API_BASE + path,
+    'http://localhost:5000' + path
+  ];
+
+  let lastError = null;
+  for (const url of tryUrls) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) {
+        lastError = new Error(`HTTP ${r.status}`);
+        continue;
+      }
+      return await r.json();
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError || new Error('Network error');
+}
+
 // Prices in Kyrgyz Som
 const TICKET_PRICES = { standard: 500, vip: 1000, child: 300 };
 
@@ -77,12 +99,14 @@ async function goStep(n) {
 // ============ STEP 1: MOVIES ============
 async function loadBookingMovies() {
   try {
-    const r = await fetch(BK_API_BASE + '/api/movies/popular?page=1');
-    const d = await r.json();
+    const d = await bkFetchJson('/api/movies/popular?page=1');
     tmdbMovies = (d.results || []).slice(0, 24);
     renderBookingMovies();
   } catch(e) {
-    document.getElementById('moviesLoading').innerHTML = '<p style="color:var(--text-muted)">Ошибка загрузки</p>';
+    const msg =
+      'Ошибка загрузки. Убедитесь, что backend запущен на http://localhost:5000 (npm start в папке backend).';
+    document.getElementById('moviesLoading').innerHTML =
+      '<p style="color:var(--text-muted)">' + msg + '</p>';
   }
 }
 
@@ -121,8 +145,7 @@ async function autoSelectMovie(id) {
   const found = tmdbMovies.find(m => m.id === id);
   if (found) { selectedMovie = found; goStep(2); return; }
   try {
-    const r = await fetch(BK_API_BASE + '/api/movies/details/' + id);
-    selectedMovie = await r.json();
+    selectedMovie = await bkFetchJson('/api/movies/details/' + id);
     var w = setInterval(() => {
       if (document.getElementById('bkMoviesGrid').children.length) { clearInterval(w); goStep(2); }
     }, 300);
@@ -285,8 +308,7 @@ async function generateSeats() {
       + '&date=' + encodeURIComponent(selectedDate)
       + '&time=' + encodeURIComponent(selectedTime)
       + '&hall=' + encodeURIComponent(selectedHall.id);
-    const response = await fetch(BK_API_BASE + '/api/bookings/seats' + query);
-    const data = await response.json();
+    const data = await bkFetchJson('/api/bookings/seats' + query);
     (data.seats || []).forEach(function(item) {
       seatStatuses[item.seatId] = item.status;
     });
